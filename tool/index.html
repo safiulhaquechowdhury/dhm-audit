@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DHM Audit cocreation console</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root {
+  --ink:#1b1d2a;
+  --soft:#eef0f4;
+  --line:#c8ccd4;
+  --accent:#2a5a8a;
+  --ok:#2f8f6b;
+  --warn:#d08a2a;
+  --bad:#b43a3a;
+  --bg:#ffffff;
+  --text:#1b1d2a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 24px 48px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+h1{margin:0 0 4px;font-size:20px;letter-spacing:-0.01em}
+header p{margin:0;color:#4a4f5c;font-size:13px}
+.cols{display:grid;grid-template-columns:1fr 1.6fr;gap:22px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+section.card{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+section.card h2{margin:0 0 10px;font-size:14px;color:var(--ink);letter-spacing:0.01em;text-transform:uppercase}
+.slider-row{display:grid;grid-template-columns:140px 1fr 48px;gap:10px;align-items:center;margin-bottom:6px}
+.slider-row label{font-size:12.5px;color:#2a2d38}
+.slider-row input[type=range]{width:100%}
+.slider-row .val{font-variant-numeric:tabular-nums;font-size:12px;color:#4a4f5c;text-align:right}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+button{font:inherit;cursor:pointer;background:white;border:1px solid var(--line);border-radius:6px;padding:5px 10px;color:var(--ink)}
+button:hover{background:var(--soft)}
+button.primary{background:var(--accent);color:white;border-color:var(--accent)}
+button.primary:hover{background:#204671}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+table th,table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+table th{font-weight:600;color:#2a2d38;background:var(--soft)}
+.bar-wrap{position:relative;height:16px;background:var(--soft);border-radius:3px}
+.bar{position:absolute;top:0;left:0;height:100%;background:var(--accent);border-radius:3px}
+.delta{font-weight:600}
+.delta.up{color:var(--ok)}
+.delta.down{color:var(--bad)}
+.delta.same{color:#808591}
+.note{color:#56606f;font-size:12px;margin-top:8px}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:var(--soft);color:#4a4f5c;margin-left:6px}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.kpi .k{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--soft)}
+.kpi .k .v{font-size:19px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.kpi .k .l{font-size:11px;color:#4a4f5c;text-transform:uppercase;letter-spacing:0.03em}
+footer{margin-top:28px;font-size:11.5px;color:#56606f;border-top:1px solid var(--line);padding-top:10px}
+footer code{background:var(--soft);padding:1px 5px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>DHM Audit cocreation console</h1>
+  <p>Offline tool for subnational Digital Health Maturity ranking under user-chosen indicator weights. No data leaves this page.</p>
+</header>
+
+<div class="cols">
+
+<section class="card" id="controls">
+  <h2>Indicator weights</h2>
+  <div id="sliders"></div>
+  <div class="btn-row">
+    <button class="primary" id="btn-equal">Equal</button>
+    <button id="btn-pca">PCA</button>
+    <button id="btn-entropy">Entropy</button>
+    <button id="btn-reset">Reset to baseline</button>
+    <button id="btn-export">Export weights (JSON)</button>
+  </div>
+  <p class="note">Weights are automatically renormalised to sum to 1. The <b>baseline</b> ranking is the ranking under the currently active preset; divisional ranks below are compared against it.</p>
+
+  <h2 style="margin-top:14px">Audit summary</h2>
+  <div class="kpi">
+    <div class="k"><div class="l">Kendall &tau; (user vs baseline)</div><div class="v" id="kpi-tau">—</div></div>
+    <div class="k"><div class="l">Rank flips (&ge;2)</div><div class="v" id="kpi-flip">—</div></div>
+    <div class="k"><div class="l">Top-3 stability</div><div class="v" id="kpi-top3">—</div></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Divisional ranking (live)</h2>
+  <table>
+    <thead><tr><th>Rank</th><th>Division</th><th>DHM score</th><th>Score bar</th><th>&Delta; vs baseline</th></tr></thead>
+    <tbody id="ranktbl"></tbody>
+  </table>
+  <p class="note" id="footnote"></p>
+</section>
+
+</div>
+
+<footer>
+  Framework: <b>DHM Audit</b> (Chowdhury et al., submitted to <i>International Journal of Medical Informatics</i>, special issue <i>Digital health maturity: cocreation, quality, interoperability and innovation</i>, 2027). Dataset: Bangladesh Bureau of Statistics, ICT Access and Use Survey 2023. Source code, notebook and this console: <code>dhm_invar/</code>.
+</footer>
+</div>
+
+<script>
+let PAYLOAD = null;
+let baselineRanks = null;
+let baselineLabel = "equal";
+let currentPreset = "equal";
+
+function fmt(x, d=1){ return (x===null||isNaN(x))?"—":Number(x).toFixed(d); }
+function sum(a){ return a.reduce((s,v)=>s+v,0); }
+function normalise(w){ const s = sum(w) || 1; return w.map(v=>v/s); }
+
+function composite(norm, weights){
+  const w = normalise(weights);
+  return norm.map(row => row.reduce((s,v,i)=> s + v*w[i], 0));
+}
+
+function ranksOf(scores){
+  // higher score = rank 1
+  const idx = scores.map((s,i)=>({s,i})).sort((a,b)=>b.s-a.s);
+  const r = new Array(scores.length);
+  idx.forEach((e,pos)=> r[e.i] = pos+1);
+  return r;
+}
+
+function kendall(a,b){
+  const n = a.length; let c=0, d=0;
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){
+    const da = Math.sign(a[i]-a[j]);
+    const db = Math.sign(b[i]-b[j]);
+    if(da*db>0) c++; else if(da*db<0) d++;
+  }
+  const tot = n*(n-1)/2;
+  return tot ? (c-d)/tot : 1;
+}
+
+function readWeights(){
+  return [...document.querySelectorAll("#sliders input[type=range]")]
+    .map(el=>parseFloat(el.value));
+}
+
+function setWeights(ws){
+  const inputs = [...document.querySelectorAll("#sliders input[type=range]")];
+  const vals = [...document.querySelectorAll("#sliders .val")];
+  inputs.forEach((el,i)=>{ el.value = ws[i]; vals[i].textContent = fmt(ws[i],2); });
+  render();
+}
+
+function render(){
+  if(!PAYLOAD) return;
+  const w = readWeights();
+  const scores = composite(PAYLOAD.normalised, w);
+  const ranks  = ranksOf(scores);
+
+  if(!baselineRanks){ baselineRanks = ranks.slice(); }
+
+  const tbl = document.getElementById("ranktbl");
+  tbl.innerHTML = "";
+  const order = ranks.map((r,i)=>({r,i})).sort((a,b)=>a.r-b.r);
+  const max = Math.max(...scores, 0.001);
+
+  const flipped = [];
+  for(const {i} of order){
+    const r = ranks[i];
+    const br = baselineRanks[i];
+    const diff = br - r;
+    let deltaCls = "same", deltaTxt = "0";
+    if(diff>0){ deltaCls="up";  deltaTxt = "+"+diff; }
+    else if(diff<0){ deltaCls="down"; deltaTxt = String(diff); }
+    if(Math.abs(diff)>=2) flipped.push(PAYLOAD.units[i]);
+    const barPct = 100*scores[i]/max;
+    tbl.insertAdjacentHTML("beforeend", `
+      <tr>
+        <td>${r}</td>
+        <td>${PAYLOAD.units[i]}</td>
+        <td>${fmt(scores[i],1)}</td>
+        <td><div class="bar-wrap"><div class="bar" style="width:${barPct.toFixed(1)}%"></div></div></td>
+        <td class="delta ${deltaCls}">${deltaTxt}</td>
+      </tr>`);
+  }
+
+  const tau = kendall(ranks, baselineRanks);
+  const top3Match = ranks.map((r,i)=>r<=3 ? i : -1).filter(x=>x>=0);
+  const base3 = baselineRanks.map((r,i)=>r<=3 ? i : -1).filter(x=>x>=0);
+  const inter = top3Match.filter(x=>base3.includes(x)).length;
+
+  document.getElementById("kpi-tau").textContent  = fmt(tau,3);
+  document.getElementById("kpi-flip").textContent = String(flipped.length);
+  document.getElementById("kpi-top3").textContent = `${inter}/3`;
+
+  document.getElementById("footnote").textContent =
+    flipped.length ? `Divisions that moved by two or more ranks vs the ${baselineLabel} baseline: ${flipped.join(", ")}.`
+                   : `No division has moved by two or more ranks vs the ${baselineLabel} baseline.`;
+}
+
+function setPreset(name){
+  if(!PAYLOAD || !PAYLOAD.schemes[name]) return;
+  currentPreset = name;
+  baselineLabel = name;
+  const ws = PAYLOAD.schemes[name].slice();
+  baselineRanks = ranksOf(composite(PAYLOAD.normalised, ws));
+  setWeights(ws);
+  document.querySelectorAll("#controls .btn-row button").forEach(b=>b.classList.remove("primary"));
+  const map = {equal:"btn-equal", pca:"btn-pca", entropy:"btn-entropy"};
+  const el = document.getElementById(map[name]);
+  if(el) el.classList.add("primary");
+}
+
+function buildSliders(){
+  const labelMap = {
+    "computer_hh_pct":     "Computer (hh)",
+    "internet_hh_pct":     "Internet (hh)",
+    "mobile_hh_pct":       "Mobile (hh)",
+    "smartphone_hh_pct":   "Smartphone (hh)",
+    "tv_hh_pct":           "Television (hh)",
+    "radio_hh_pct":        "Radio (hh)",
+    "electricity_hh_pct":  "Electricity (hh)",
+  };
+  const host = document.getElementById("sliders");
+  host.innerHTML = "";
+  PAYLOAD.indicators.forEach((ind,i)=>{
+    const lbl = labelMap[ind] || ind;
+    host.insertAdjacentHTML("beforeend", `
+      <div class="slider-row">
+        <label title="${ind}">${lbl}</label>
+        <input type="range" min="0" max="1" step="0.01" value="${(1/PAYLOAD.indicators.length).toFixed(2)}" data-i="${i}">
+        <span class="val">${(1/PAYLOAD.indicators.length).toFixed(2)}</span>
+      </div>`);
+  });
+  host.querySelectorAll("input[type=range]").forEach(el=>{
+    el.addEventListener("input", (e)=>{
+      const row = e.target.closest(".slider-row");
+      row.querySelector(".val").textContent = parseFloat(e.target.value).toFixed(2);
+      render();
+    });
+  });
+}
+
+function exportWeights(){
+  const w = normalise(readWeights());
+  const payload = {
+    timestamp: new Date().toISOString(),
+    indicators: PAYLOAD.indicators,
+    weights: w,
+    baseline: baselineLabel,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "dhm_weights.json"; a.click();
+  URL.revokeObjectURL(url);
+}
+
+var INLINE_DATA = {"units":["Barishal","Chattogram","Dhaka","Khulna","Mymensingh","Rajshahi","Rangpur","Sylhet"],"indicators":["computer_hh_pct","internet_hh_pct","mobile_hh_pct","smartphone_hh_pct","tv_hh_pct","radio_hh_pct","electricity_hh_pct"],"raw":[[4.1,27.3,98.7,50.0,49.7,29.5,99.1],[10.2,51.5,98.6,78.5,53.8,20.2,98.4],[14.6,59.0,99.1,75.3,76.0,17.5,99.4],[8.1,33.2,98.7,61.9,57.3,12.6,99.4],[4.1,38.5,95.9,55.0,48.0,10.2,99.0],[5.9,34.3,98.2,50.6,67.5,7.1,99.3],[5.3,27.3,96.0,40.7,61.8,9.9,98.8],[3.9,40.8,92.4,58.1,49.5,10.3,99.0]],"normalised":[[1.87,0.0,94.03,24.60,6.07,100.0,70.0],[58.88,76.34,92.54,100.0,20.71,58.48,0.0],[100.0,100.0,100.0,91.53,100.0,46.43,100.0],[39.25,18.61,94.03,56.08,33.21,24.55,100.0],[1.87,35.33,52.24,37.83,0.0,13.84,60.0],[18.69,22.08,86.57,26.19,69.64,0.0,90.0],[13.08,0.0,53.73,0.0,49.29,12.50,40.0],[0.0,42.59,0.0,46.03,5.36,14.29,60.0]],"schemes":{"equal":[0.1429,0.1429,0.1429,0.1429,0.1429,0.1429,0.1429],"pca":[0.2273,0.1959,0.1423,0.1873,0.1551,0.0555,0.0366],"entropy":[0.2453,0.1799,0.0631,0.1018,0.1814,0.1599,0.0688]}};
+PAYLOAD = INLINE_DATA;
+buildSliders();
+setPreset("equal");
+
+document.getElementById("btn-equal").addEventListener("click", ()=>setPreset("equal"));
+document.getElementById("btn-pca").addEventListener("click", ()=>setPreset("pca"));
+document.getElementById("btn-entropy").addEventListener("click", ()=>setPreset("entropy"));
+document.getElementById("btn-reset").addEventListener("click", ()=>setPreset(currentPreset));
+document.getElementById("btn-export").addEventListener("click", exportWeights);
+</script>
+</body>
+</html>
